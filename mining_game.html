@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>도시 광산: 금을 찾아라!</title>
+    <style>
+        body { font-family: 'Nanum Gothic', sans-serif; text-align: center; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h1 { color: #2c3e50; }
+        .setup, .game-board { display: none; }
+        .active { display: block; }
+        .player-list { display: flex; justify-content: center; gap: 10px; margin-bottom: 25px; flex-wrap: wrap; }
+        .player-card { padding: 15px; border: 3px solid #eee; border-radius: 12px; background: #fff; min-width: 110px; position: relative; }
+        .player-card.turn { border-color: #f1c40f; background: #fffde7; transform: scale(1.05); }
+        .player-card.finished { background: #d1f2eb; border-color: #1abc9c; color: #16a085; }
+        .rank-badge { position: absolute; top: -10px; right: -10px; background: #e74c3c; color: white; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+        .items-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+        .item { background: #fff; border: 1px solid #dfe6e9; border-radius: 10px; padding: 10px; cursor: pointer; transition: 0.3s; position: relative; }
+        .item img { width: 50px; height: 50px; object-fit: contain; }
+        .item-name { font-size: 11px; font-weight: bold; display: block; margin-top: 5px; }
+        .result-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); color: #f1c40f; display: flex; align-items: center; justify-content: center; font-size: 12px; border-radius: 10px; text-align: center; font-weight: bold; }
+        .log-area { margin: 20px 0; padding: 15px; background: #34495e; color: white; border-radius: 10px; min-height: 24px; font-size: 1.1em; }
+        button { padding: 12px 30px; background: #2ecc71; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        input { padding: 12px; width: 350px; border: 2px solid #ddd; border-radius: 8px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>💎 도시 광산: 금을 찾아라! 💎</h1>
+    
+    <div id="setup" class="setup active">
+        <p>"여러분, 전자기기 속에 진짜 금이 있다는 사실을 아시나요?<br>지금부터 보물을 찾아봅시다. <b>인원수에 따른 목표 점수</b>를 먼저 채우는 사람이 승리!"</p>
+        <input type="text" id="playerInput" placeholder="이름을 쉼표(,)로 구분 (예: 철수, 영희, 민수)">
+        <button onclick="startGame()">게임 시작!</button>
+        <p id="targetHint" style="font-size: 0.9em; color: #7f8c8d;"></p>
+    </div>
+
+    <div id="gameBoard" class="game-board">
+        <div id="playerDisplay" class="player-list"></div>
+        <div id="logArea" class="log-area">이름을 클릭해 순서를 정하세요!</div>
+        <div id="itemsGrid" class="items-grid"></div>
+    </div>
+</div>
+
+<script>
+    // ★ 여기서 그림 파일 이름을 수정하실 수 있습니다! ★
+    // 같은 폴더에 이미지(예: pc.png)가 있다면 "pc.png"라고 적으시면 됩니다.
+    const baseItems = [
+        { name: "구형 메인보드", gold: 50, img: "구형 메인보드.png" },
+        { name: "구형 피처폰", gold: 35, img: "구형 피처폰.png" },
+        { name: "망가진 노트북", gold: 25, img: "망가진 노트북.png" },
+        { name: "구형 아이폰", gold: 20, img: "아이폰.png" },
+        { name: "스마트 워치", gold: 15, img: "스마트 워치.png" },
+        { name: "아이패드", gold: 18, img: "아이패드.png" },
+        { name: "닌텐도 스위치", gold: 12, img: "닌텐도 스위치.png" },
+        { name: "디지털 카메라", gold: 10, img: "https://cdn-icons-png.flaticon.com/128/685/685655.png" },
+        { name: "전자사전", gold: 10, img: "전자사전.png" },
+        { name: "무선 마우스", gold: 7, img: "무선 마우스.png" },
+        { name: "에어팟", gold: 5, img: "에어팟.png" },
+        { name: "USB 메모리", gold: 3, img: "https://cdn-icons-png.flaticon.com/128/2906/2906277.png" },
+        { name: "리모컨", gold: 2, img: "리모컨.png" },
+        { name: "전동 칫솔", gold: 2, img: "전동 칫솔.png" },
+        { name: "고장난 계산기", gold: 3, img: "고장난 계산기.png" },
+        { name: "오래된 MP3", gold: 8, img: "오래된 MP3.png" },
+        { name: "게임 패드", gold: 6, img: "https://cdn-icons-png.flaticon.com/128/808/808439.png" },
+        { name: "블루투스 스피커", gold: 4, img: "블루투스 스피커.png" },
+        // --- 추가 아이템 12개 ---
+        { name: "오래된 라디오", gold: 11, img: "오래된 라디오.png" },
+        { name: "전자레인지 패널", gold: 14, img: "전자레인지 패널.png" },
+        { name: "내비게이션", gold: 13, img: "https://cdn-icons-png.flaticon.com/128/854/854894.png" },
+        { name: "오래된 그래픽카드", gold: 40, img: "오래된 그래픽카드.png" },
+        { name: "디지털 액자", gold: 9, img: "디지털 액자.png" },
+        { name: "소형 캠코더", gold: 16, img: "소형 캠코더.png" },
+        { name: "VR 고글", gold: 14, img: "VR 고글.png" },
+        { name: "무선 조종기", gold: 8, img: "무선 조종기.png" },
+        { name: "휴대용 선풍기", gold: 4, img: "휴대용 선풍기.png" },
+        { name: "모니터 기판", gold: 22, img: "모니터 기판.png" },
+        { name: "전자 도어락", gold: 12, img: "전자 도어락.png" },
+        { name: "도킹 스테이션", gold: 7, img: "도킹 스테이션.png" }
+    ];
+
+    let players = [];
+    let currentPlayerIndex = -1;
+    let rankCount = 0;
+    let goalGold = 100;
+
+    function startGame() {
+        const input = document.getElementById('playerInput').value;
+        if (!input) return alert("이름을 입력해주세요!");
+        players = input.split(',').map(name => ({ name: name.trim(), gold: 0, finished: false, rank: 0 }));
+        
+        // 인원수에 따른 목표 점수 설정
+        const count = players.length;
+        if (count <= 4) goalGold = 100;
+        else if (count <= 7) goalGold = 80;
+        else goalGold = 50;
+
+        document.getElementById('setup').style.display = 'none';
+        document.getElementById('gameBoard').classList.add('active');
+        renderPlayers();
+        renderItems();
+    }
+
+    function renderPlayers() {
+        const display = document.getElementById('playerDisplay');
+        display.innerHTML = '';
+        players.forEach((p, i) => {
+            const card = document.createElement('div');
+            card.className = `player-card ${i === currentPlayerIndex ? 'turn' : ''} ${p.finished ? 'finished' : ''}`;
+            card.innerHTML = `<strong>${p.name}</strong><br>${p.gold} / ${goalGold}mg`;
+            if (p.rank > 0) card.innerHTML += `<div class="rank-badge">${p.rank}등!</div>`;
+            card.onclick = () => { if(!p.finished) { currentPlayerIndex = i; renderPlayers(); } };
+            display.appendChild(card);
+        });
+    }
+
+    function renderItems() {
+        const grid = document.getElementById('itemsGrid');
+        grid.innerHTML = '';
+        const shuffled = [...baseItems].sort(() => Math.random() - 0.5);
+        
+        shuffled.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'item';
+            div.innerHTML = `<img src="${item.img}"><span class="item-name">${item.name}</span>`;
+            
+            div.onclick = function() {
+                if (currentPlayerIndex === -1) return alert("먼저 이름을 클릭하세요!");
+                if (this.classList.contains('used')) return;
+                
+                const p = players[currentPlayerIndex];
+                p.gold += item.gold;
+                this.classList.add('used');
+                this.innerHTML += `<div class="result-overlay">축하합니다!<br>${item.name}<br>${item.gold}mg 획득!<br>(${p.name})</div>`;
+                
+                document.getElementById('logArea').innerText = `✨ ${p.name} : ${item.name}(${item.gold}mg) 획득!`;
+
+                if (p.gold >= goalGold && !p.finished) {
+                    rankCount++;
+                    p.finished = true;
+                    p.rank = rankCount;
+                    alert(`🎊 축하합니다! ${p.name}님 ${p.rank}등!`);
+                }
+                
+                // 다음 사람 찾기
+                let nextIdx = (currentPlayerIndex + 1) % players.length;
+                let cnt = 0;
+                while(players[nextIdx].finished && cnt < players.length) {
+                    nextIdx = (nextIdx + 1) % players.length;
+                    cnt++;
+                }
+                if(cnt < players.length) currentPlayerIndex = nextIdx;
+                renderPlayers();
+            };
+            grid.appendChild(div);
+        });
+    }
+</script>
+</body>
+</html>
